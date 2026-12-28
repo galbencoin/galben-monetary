@@ -3,6 +3,7 @@ package monetary
 import (
 	"math"
 	"math/big"
+	"math/rand/v2"
 	"strings"
 	"testing"
 )
@@ -13,6 +14,7 @@ func TestParseGLB(t *testing.T) {
 	for _, tc := range []struct{ input, want, units string }{
 		{"0", "0.00000000", "0"},
 		{"0001.20", "1.20000000", "120000000"},
+		{"0.12345678", "0.12345678", "12345678"},
 		{"0.0000000100", "0.00000001", "1"},
 		{"0.00010000", "0.00010000", "10000"},
 		{"1", "1.00000000", "100000000"},
@@ -102,4 +104,63 @@ func FuzzGLBRoundTrip(f *testing.F) {
 			t.Fatal(got, err)
 		}
 	})
+}
+
+func TestUnitsIndependence(t *testing.T) {
+	n := new(big.Int).Lsh(big.NewInt(1), 120)
+	a, err := FromUnits(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.SetInt64(0)
+	want := Amount{0: 1}
+	if a != want {
+		t.Fatal("FromUnits retained input storage")
+	}
+	x, y := a.Units(), a.Units()
+	x.SetInt64(0)
+	if a != want || y.Cmp(new(big.Int).Lsh(big.NewInt(1), 120)) != 0 || a.Units().Cmp(y) != 0 {
+		t.Fatal("Units returned shared storage")
+	}
+}
+
+func TestAmountProperties(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	check := func(i int, op string, want *big.Int, got Amount, err error) {
+		t.Helper()
+		var wantErr error
+		if want.Sign() < 0 {
+			wantErr = ErrUnderflow
+		} else if want.BitLen() > 128 {
+			wantErr = ErrOverflow
+		}
+		if err != wantErr || (err == nil && new(big.Int).SetBytes(got[:]).Cmp(want) != 0) {
+			t.Fatalf("case %d %s: got %x, %v, want %s units, %v", i, op, got[:], err, want, wantErr)
+		}
+	}
+	for i := 0; i < 256; i++ {
+		var a, b Amount
+		for j := range a {
+			a[j], b[j] = byte(rng.Uint64()), byte(rng.Uint64())
+		}
+		x, y := new(big.Int).SetBytes(a[:]), new(big.Int).SetBytes(b[:])
+		if a.Cmp(b) != x.Cmp(y) || a.Units().Cmp(x) != 0 {
+			t.Fatal("comparison or conversion", i)
+		}
+		parsed, err := ParseGLB(a.String())
+		check(i, "ParseGLB", x, parsed, err)
+		sum := new(big.Int).Add(x, y)
+		if Sum(a, b).Cmp(sum) != 0 {
+			t.Fatal("sum", i)
+		}
+		got, err := a.Add(b)
+		check(i, "Add", sum, got, err)
+		got, err = a.Sub(b)
+		check(i, "Sub", new(big.Int).Sub(x, y), got, err)
+		n, d := rng.Uint64(), rng.Uint64()|1
+		product := new(big.Int).Mul(x, new(big.Int).SetUint64(n))
+		want := new(big.Int).Div(product, new(big.Int).SetUint64(d))
+		got, err = a.MulDivFloor(n, d)
+		check(i, "MulDivFloor", want, got, err)
+	}
 }
