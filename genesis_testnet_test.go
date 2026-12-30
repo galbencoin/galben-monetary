@@ -1,5 +1,7 @@
 //go:build testnet
 
+// Genesis issuance of the test profile.
+
 package monetary
 
 import "testing"

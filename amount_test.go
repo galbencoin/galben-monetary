@@ -1,3 +1,5 @@
+// Parsing, formatting and arithmetic of amounts.
+
 package monetary
 
 import (

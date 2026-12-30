@@ -1,3 +1,5 @@
+// Subsidy schedule, fee window and fee adjustment.
+
 package monetary
 
 import (
