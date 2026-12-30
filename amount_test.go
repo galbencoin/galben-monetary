@@ -19,6 +19,7 @@ func TestParseGLB(t *testing.T) {
 		{"0.00010000", "0.00010000", "10000"},
 		{"1", "1.00000000", "100000000"},
 		{maxGLB, maxGLB, "340282366920938463463374607431768211455"},
+		{strings.Repeat("0", 40) + "1", "1.00000000", "100000000"},
 	} {
 		a, err := ParseGLB(tc.input)
 		if err != nil || a.String() != tc.want || a.Units().String() != tc.units {
@@ -51,6 +52,9 @@ func TestAmountArithmetic(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	if got, err := two.Sub(one); err != nil || got != one {
+		t.Fatal(got, err)
+	}
+	if got, err := two.Sub(two); err != nil || got != (Amount{}) {
 		t.Fatal(got, err)
 	}
 	if _, err := max.Add(one); err != ErrOverflow {
